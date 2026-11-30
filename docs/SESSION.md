@@ -526,3 +526,28 @@ Rummet är skrivbart i alla faser, särskilt under Möte för dokumentation av
 dagens diskussion. Aktuell livsstatus styr åtkomsten även i befintliga partier.
 Inläggen sparas i partihistoriken och kan filtreras fram som Krönika i GM:s
 händelselogg. Loggen kan senare användas som underlag för en resumé.
+
+
+## Se som spelare · 2026-11-30
+
+Implementerat i backend och frontend. En liten mobilikon vid spelaren öppnar
+390 px sidopanel med återanvänd PlayerApp. Spelare byts i panelens dropdown.
+Roll, vinstvillkor, val, publicerade besked, nedräkning, spelarfoton och chattar
+använder vanlig serverfiltrerad spelarvy. GM-sessionen behålls. Panelen visar
+alltid spelarens aktuella dygn, även när GM läser ett tidigare dygn.
+
+Standard är skrivskyddat, utan läsmarkeringar eller andra ändringar i partiet.
+Endast testpartier erbjuder Aktivera skrivläge för nattval och spelarchatt.
+Skarpa partier nekas skrivning på servern. Testanrop kräver uttrycklig write=true
+och aktuell revision och använder spelarens identitet/vanliga spelarregler.
+Spelarbyte, stängning, partibyte och historiknavigering återställer skrivläget.
+Panelen följer GM-vyns SSE-uppdateringar; osparade utkast behålls vid revisioner.
+
+Verifierat: backend npm run check och alla 43 tester passerar, inklusive nytt
+HTTP-test för exakt spelarfiltrering, behörighet, hemlig blockering, besked,
+inkallning, chattisolering, Krönika, läskvittenser och skarpt skrivförbud.
+Frontend npm run build och npm test (rendering av standard-/skriv-/mobilvy,
+standardläge samt skarpt/historiskt läge) passerar. Git diff --check passerar.
+Visuell webbläsarkontroll kunde inte genomföras: Browser Use fick först
+ERR_CONNECTION_REFUSED och efter lokal serverstart ERR_CONNECTION_TIMED_OUT
+mot 127.0.0.1:3047. Ingen visuell verifiering eller deploy påstås.

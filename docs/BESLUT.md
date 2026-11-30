@@ -226,3 +226,13 @@ JSON-export finns; återinläsning är ännu inte implementerad.
   Ingen automatisk uppdatering under parti. En release binder ihop frontend
   och backend; push till GitHub ska inte automatiskt starta om publika appen.
 - Befintlig datavolym bevaras och säkerhetskopieras före containerbyte.
+
+
+## Se som spelare
+
+- Kompakt sidopanel via mobilikon i GM-tabellen, med spelarbyte i panelen.
+- Återanvänd mobilgränssnittet och serverns vanliga spelarfiltrering.
+- Skrivskyddat som standard, även i testpartier; visning påverkar inte läskvittenser.
+- Uttryckligt aktiverbart skrivläge endast i testpartier. GM kan lämna nattval
+  och skicka chatt som spelaren enligt vanliga spelarregler.
+- Panelen visar aktuell spelarvy, utan att logga ut eller ersätta GM-sessionen.

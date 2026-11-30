@@ -547,3 +547,51 @@ test('GM:s gemensamma kamerastation visar namn/foton/status och kan checka in va
     const after=await(await call('/checkin/camera',gm)).json();assert.equal(after.players[0].photoId,result.player.photoId);assert.equal(after.players[0].checkedIn,true);assert.equal(liveGameId(f.store),null);assert.equal(setupData(f.store).preparations.length,0);
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));f.store.close();}
 });
+
+test('GM spelarpreview är filtrerad, utan läseffekter och skriver bara med testbehörighet',async()=>{
+  const f=fixture();const server=createApp(f.store).listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
+  const base=`http://127.0.0.1:${(server.address() as {port:number}).port}/api`;
+  async function call(path:string,cookie='',method='GET',body?:unknown){return fetch(base+path,{method,headers:{cookie,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});}
+  async function login(name:string,pin:string){const res=await call('/login','','POST',{name,pin});return res.headers.get('set-cookie')!.split(';')[0]!;}
+  try{
+    const gm=await login('GM','2468'),player=await login('Charlie','1103');const role=f.state.roles[2]!;const power=role.powers[0]!;
+    const prefix=`/games/${f.id}/preview/${role.id}`;
+    setRoleFlags(f.store,f.id,f.gm,role.id,{blocked:true,notes:'SECRET',roundNotes:'SECRET',morningNotes:'SECRET',summoned:true});
+    const room=gameView(f.store,f.id,f.player(2)).rooms.find(r=>r.kind==='gm')!;
+    postMessage(f.store,f.id,f.gm,room.id,'Hej från GM',randomUUID());
+    const revision=loadGame(f.store,f.id).revision.id;
+    assert.equal((await call(prefix)).status,401);assert.equal((await call(prefix,player)).status,403);
+    const view=await (await call(prefix,gm)).json();assert.deepEqual(view,gameView(f.store,f.id,f.player(2)));
+    assert.ok(!JSON.stringify(view).includes('SECRET'));assert.equal(view.roles.length,1);assert.equal(view.roles[0].blocked,false);
+    assert.equal((await call(prefix+'/rooms/'+room.id+'/messages',gm)).status,200);
+    assert.equal(loadGame(f.store,f.id).revision.id,revision);assert.equal(f.store.all('SELECT * FROM room_reads').length,0);
+    const other=gameView(f.store,f.id,f.gm).rooms.find(r=>r.kind==='gm'&&!r.roleIds.includes(role.id))!;
+    assert.equal((await call(prefix+'/rooms/'+other.id+'/messages',gm)).status,403);
+    const action=`${prefix}/powers/${power.id}/action`;
+    assert.equal((await call(action,gm,'POST',{value:'Ingen',revision})).status,400);
+    assert.equal((await call(action,gm,'POST',{value:'Ingen',write:true,revision})).status,409,'Möte tillåter inte nattval');
+    setPhase(f.store,f.id,f.gm,1);
+    const rev=loadGame(f.store,f.id).revision.id;
+    assert.equal((await call(action,gm,'POST',{value:'Ingen',write:true,revision})).status,409,'Gammal revision får inte skriva');
+    assert.equal((await call(action,player,'POST',{value:'Ingen',write:true,revision:rev})).status,403);
+    assert.equal((await call(action,gm,'POST',{value:'Ingen',write:true,revision:rev})).status,200,'Hemlig blockering hindrar inte val');
+    const chat=prefix+'/rooms/'+room.id+'/messages';
+    const msg=await call(chat,gm,'POST',{body:'Som Charlie',clientId:randomUUID(),write:true,revision:loadGame(f.store,f.id).revision.id});assert.equal(msg.status,200);
+    const sent=(await msg.json()).result;assert.equal(sent.senderId,role.userId);assert.equal(sent.admin,false);
+    assert.equal((await call(prefix+'/rooms/'+other.id+'/messages',gm,'POST',{body:'Fel rum',clientId:randomUUID(),write:true,revision:loadGame(f.store,f.id).revision.id})).status,403);
+    setPhase(f.store,f.id,f.gm,2);setResponse(f.store,f.id,f.gm,role.id,power.id,'HEMLIGT BESKED','Ingen');
+    assert.ok(!JSON.stringify(await (await call(prefix,gm)).json()).includes('HEMLIGT BESKED'));
+    setPhase(f.store,f.id,f.gm,3);
+    assert.ok(!JSON.stringify(await (await call(prefix,gm)).json()).includes('HEMLIGT BESKED'),'Inkallning döljer besked');
+    setRoleFlags(f.store,f.id,f.gm,role.id,{summoned:false});
+    assert.ok(JSON.stringify(await (await call(prefix,gm)).json()).includes('HEMLIGT BESKED'));
+    const group=gameView(f.store,f.id,f.player(0)).rooms.find(r=>r.kind==='group')!;
+    assert.equal((await call(`/games/${f.id}/preview/${f.state.roles[0]!.id}/rooms/${group.id}/messages`,gm,'POST',{body:'Stängt',clientId:randomUUID(),write:true,revision:loadGame(f.store,f.id).revision.id})).status,409);
+    const chronicle=`${prefix}/rooms/chronicle/messages`;assert.equal((await call(chronicle,gm)).status,403);
+    setRoleFlags(f.store,f.id,f.gm,role.id,{alive:false});assert.equal((await call(chronicle,gm)).status,200);
+    f.store.run("UPDATE games SET mode='live' WHERE id=?",f.id);
+    assert.equal((await call(prefix,gm)).status,200);
+    assert.equal((await call(action,gm,'POST',{value:'Ingen',write:true,revision:loadGame(f.store,f.id).revision.id})).status,403);
+    assert.equal((await call(chat,gm,'POST',{body:'Skarpt',clientId:randomUUID(),write:true,revision:loadGame(f.store,f.id).revision.id})).status,403);
+  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));f.store.close();}
+});

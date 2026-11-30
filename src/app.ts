@@ -72,6 +72,30 @@ export function createApp(store: Store) {
     res.setHeader('Content-Disposition', 'attachment; filename="maffia-parti.json"'); res.json({ formatVersion: 1, exportedAt: new Date().toISOString(), game: metadata, revisions: revisions.map(({ state_json, ...r }) => ({ ...r, state: JSON.parse(state_json) })) });
   });
   function changed(res: Response, id: string, result: unknown) { events.emit(id); res.json({ ok: true, result }); }
+  // Preview always uses the ordinary player's permissions and never changes read receipts.
+  function previewPlayer(req: Request, writing = false): User {
+    const { game: metadata, state } = game.loadGame(store, path(req));
+    if (writing) {
+      const input = z.object({ write: z.literal(true), revision: z.number().int() }).parse(req.body);
+      if (metadata.mode !== 'test') throw new Problem(403, 'Skrivläge finns bara i testpartier.');
+      if (input.revision !== metadata.current_revision) throw new Problem(409, 'Partiet ändrades. Läs in spelarvyn och försök igen.');
+    }
+    const role = state.roles.find(r => r.id === path(req, 'roleId'));
+    if (!role) throw new Problem(404, 'Spelaren finns inte.');
+    return { id: role.userId, name: role.player, admin: false };
+  }
+  app.get('/api/games/:id/preview/:roleId', requireGm, (req,res) => res.json(game.gameView(store,path(req),previewPlayer(req))));
+  app.get('/api/games/:id/preview/:roleId/rooms/:roomId/messages', requireGm, (req,res) => res.json(game.readMessages(store,path(req),previewPlayer(req),path(req,'roomId'))));
+  app.post('/api/games/:id/preview/:roleId/rooms/:roomId/messages', requireGm, (req,res) => {
+    const player = previewPlayer(req,true);
+    const input = z.object({ body:z.string().trim().min(1).max(4000), clientId:z.uuid() }).parse(req.body);
+    changed(res,path(req),game.postMessage(store,path(req),player,path(req,'roomId'),input.body,input.clientId));
+  });
+  app.post('/api/games/:id/preview/:roleId/powers/:powerId/action', requireGm, (req,res) => {
+    const player = previewPlayer(req,true);
+    const input = z.object({ value:z.string().max(4000), targetId:z.string().nullable().default(null) }).parse(req.body);
+    changed(res,path(req),game.submitAction(store,path(req),player,path(req,'roleId'),path(req,'powerId'),input.value,input.targetId));
+  });
   app.post('/api/games/:id/broadcast', requireGm, (req,res) => { const input = z.object({ body:z.string().trim().min(1).max(4000), audience:z.enum(['alive','waiting']) }).parse(req.body); changed(res,path(req),broadcast(store,path(req),user(res),input.body,input.audience)); });
   app.post('/api/games/:id/countdown', requireGm, (req,res) => { const {minutes} = z.object({minutes:z.number().int().min(1).max(60)}).parse(req.body); changed(res,path(req),startCountdown(store,path(req),user(res),minutes)); });
   app.delete('/api/games/:id/countdown', requireGm, (req,res) => changed(res,path(req),stopCountdown(store,path(req),user(res))));

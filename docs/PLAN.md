@@ -45,7 +45,8 @@ förslag som inte ska behandlas som nya krav från användaren.
 
 - Mobil spelarvy implementerad: roll, vinstvillkor, powers, kvittenser och chatt.
   Nästa verifiering: användarens telefon på samma wifi.
-- GM:s "se som spelare" ska använda spelarens serverfiltrerade datavy.
+- GM:s "se som spelare" är implementerad: kompakt sidopanel med serverfiltrerad
+  datavy, skrivskydd som standard och uttryckligt skrivläge i testpartier.
 - Tangentbord: snabbt spara GM-svar och gå vidare till nästa rad.
 - Massmeddelande till alla levande eller endast ej klara.
 - Synlig nedräkning med serverdeadline och direkt GM-kontroll, inga automatiska chattutskick eller fasbyten.
