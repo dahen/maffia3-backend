@@ -236,3 +236,18 @@ JSON-export finns; återinläsning är ännu inte implementerad.
 - Uttryckligt aktiverbart skrivläge endast i testpartier. GM kan lämna nattval
   och skicka chatt som spelaren enligt vanliga spelarregler.
 - Panelen visar aktuell spelarvy, utan att logga ut eller ersätta GM-sessionen.
+
+
+## Offentliga rollnamn per parti · 2026-12-01
+
+- Det aktuella djungelpartiet ska kunna ha offentliga rollnamn. Detta är ett
+  uttryckligt val per parti, oberoende av tema; normalt är rollnamnen hemliga.
+- GM växlar Offentliga rollnamn vid partiväljaren. Nya och äldre partier har
+  inställningen av tills GM aktiverar den för just det partiet.
+- När inställningen är på visas Rollnamn (Spelarnamn) vid spelarval, vald
+  måltavlas foto, kvittens och i den levande spelarlistan. Valen sorteras på
+  rollnamnet. Samma beteende gäller Se som spelare och GM:s simulering.
+- Endast rollnamnet blir offentligt: andra rollbeskrivningar, förmågor,
+  grupptillhörigheter och GM-anteckningar hålls fortsatt privata på servern.
+- Att slå av inställningen återgår till spelarnamn. Befintliga målval behåller
+  sina ID:n; inställningen är sparad i partiets revisionshistorik.

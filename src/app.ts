@@ -110,6 +110,10 @@ export function createApp(store: Store) {
     changed(res,path(req),game.setPhase(store,path(req),user(res),input.phase as Phase,{expectedPhase:input.expectedPhase as Phase|undefined,overrideToken:input.overrideToken}));
   });
   app.post('/api/games/:id/next-round', requireGm, (req, res) => changed(res, path(req), game.advanceRound(store, path(req), user(res))));
+  app.put('/api/games/:id/public-role-names', requireGm, (req,res) => {
+    const { enabled } = z.object({ enabled:z.boolean() }).strict().parse(req.body);
+    changed(res,path(req),game.setPublicRoleNames(store,path(req),user(res),enabled));
+  });
   app.put('/api/games/:id/theme', requireGm, (req, res) => { const { theme } = z.object({ theme: z.enum(['jungle','classic']) }).parse(req.body); changed(res, path(req), game.setTheme(store, path(req), user(res), theme)); });
   app.put('/api/games/:id/notes', requireGm, (req, res) => { const { notes } = z.object({ notes: z.string().max(8000) }).parse(req.body); changed(res, path(req), game.setNotes(store, path(req), user(res), notes)); });
   app.patch('/api/games/:id/roles/:roleId', requireGm, (req, res) => {

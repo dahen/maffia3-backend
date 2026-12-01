@@ -21,6 +21,7 @@ function ensureChronicleRoom(state: GameState) {
 export function parseState(json: string):GameState {
   const state=JSON.parse(json) as GameState;
   ensureChronicleRoom(state);
+  state.publicRoleNames ??= false;
   for (const role of state.roles) for (const power of role.powers) if ((power.type as string) === 'Name') {
     // Legacy snapshots remain immutable. Only the known demo hunting ability is promoted to kill.
     power.type = power.groupId === 'predators' && power.name === 'Nattens jakt' ? 'player-kill' : 'player-other';
@@ -55,7 +56,7 @@ export function setLiveGame(store: Store, user: User, id: string | null) {
     return previous;
   });
 }
-function summary(store: Store, game: GameRow, state: GameState): GameSummary { const r = latestRound(state); return { id: game.id, name: game.name, mode: game.mode, isLive: liveGameId(store)===game.id, theme: state.theme, players: state.roles.length, round: r.number, phase: r.phase }; }
+function summary(store: Store, game: GameRow, state: GameState): GameSummary { const r = latestRound(state); return { publicRoleNames: state.publicRoleNames === true, id: game.id, name: game.name, mode: game.mode, isLive: liveGameId(store)===game.id, theme: state.theme, players: state.roles.length, round: r.number, phase: r.phase }; }
 export function listGames(store: Store, user: User): GameSummary[] {
   return store.all<GameRow>('SELECT * FROM games ORDER BY created_at DESC,id').flatMap(game => {
     if(!user.admin&&game.id!==liveGameId(store))return [];
@@ -150,6 +151,10 @@ export function setPhase(store: Store, id: string, user: User, phase: Phase, opt
   });
 }
 export function advanceRound(store: Store, id: string, user: User) { gm(user); return mutate(store, id, user, 'Nytt dygn', state => { const round = latestRound(state); if (round.phase !== 3) throw new Problem(409, 'Avsluta dygnet i morgonfasen först.'); state.rounds.push(initialRound(state.roles, round.number + 1)); }); }
+export function setPublicRoleNames(store: Store, id: string, user: User, enabled: boolean) {
+  gm(user);
+  return mutate(store, id, user, enabled ? 'Rollnamn är offentliga' : 'Rollnamn är hemliga', state => { state.publicRoleNames = enabled; });
+}
 export function setTheme(store: Store, id: string, user: User, theme: Theme) { gm(user); return mutate(store, id, user, 'Tema ändrat', state => { state.theme = theme; }); }
 export function setNotes(store: Store, id: string, user: User, notes: string) { gm(user); return mutate(store, id, user, 'Dygnsanteckningar sparade', state => { latestRound(state).notes = notes; }); }
 export function setRoleFlags(store: Store, id: string, user: User, roleId: string, patch: { blocked?: boolean; summoned?: boolean; alive?: boolean; notes?: string; roundNotes?: string; morningNotes?: string }) {
@@ -280,5 +285,5 @@ export function gameView(store: Store, id: string, user: User, roundNumber?: num
     return { ...room, roleIds: user.admin ? room.roleIds : [], count: messages.length, latest: messages.at(-1)?.body ?? null, unread: messages.slice(readIndex + 1).filter(m => m.senderId !== user.id).length };
   });
   const timeline: TimelineEntry[] = user.admin ? store.all<RevisionRow>('SELECT id,parent_id,label,round,phase,created_at FROM revisions WHERE game_id=? ORDER BY id', id).map(r => ({ id: r.id, parentId: r.parent_id, label: r.label, round: r.round, phase: r.phase, time: r.created_at, current: r.id === revision.id })) : [];
-  return { game: summary(store, game, state), revision: revision.id, viewedRound: round.number, viewedPhase: round.phase, dayOutcome: user.admin ? round.dayOutcome : 'pending', morning: user.admin ? round.deaths.map(d => ({...d, player: state.roles.find(r => r.id === d.roleId)?.player ?? ''})) : [], countdown: round.countdown ? { deadline: round.countdown.deadline, paused: Boolean(game.automation_paused) } : null, roundNumbers: user.admin ? state.rounds.map(r => r.number) : [current.number], notes: user.admin ? round.notes : '', roles, rooms, targets: state.roles.map(r => ({ id: r.id, name: r.player, alive: r.alive, photoId:r.photoId??null })), timeline, canUndo: user.admin && game.mode === 'test' && revision.parent_id !== null, canRedo: user.admin && game.mode === 'test' && Boolean(store.one('SELECT id FROM revisions WHERE game_id=? AND parent_id=? LIMIT 1', id, revision.id)) };
+  return { game: summary(store, game, state), revision: revision.id, viewedRound: round.number, viewedPhase: round.phase, dayOutcome: user.admin ? round.dayOutcome : 'pending', morning: user.admin ? round.deaths.map(d => ({...d, player: state.roles.find(r => r.id === d.roleId)?.player ?? ''})) : [], countdown: round.countdown ? { deadline: round.countdown.deadline, paused: Boolean(game.automation_paused) } : null, roundNumbers: user.admin ? state.rounds.map(r => r.number) : [current.number], notes: user.admin ? round.notes : '', roles, rooms, targets: state.roles.map(r => ({ id: r.id, name: r.player, ...(state.publicRoleNames === true ? { roleName: r.name } : {}), alive: r.alive, photoId:r.photoId??null })), timeline, canUndo: user.admin && game.mode === 'test' && revision.parent_id !== null, canRedo: user.admin && game.mode === 'test' && Boolean(store.one('SELECT id FROM revisions WHERE game_id=? AND parent_id=? LIMIT 1', id, revision.id)) };
 }

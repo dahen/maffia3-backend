@@ -17,6 +17,8 @@ förslag som inte ska behandlas som nya krav från användaren.
 - JSON-export av hela partiets revisionshistorik som komplement till SQLite.
 - Personlig GM-chatt och gruppchatt med synlig olästindikering.
 - Temaväxling Djungel/Klassiskt utan ändring av spellogiken.
+- Offentliga rollnamn kan väljas per parti; hemliga som standard, rollnamn först
+  vid spelarval när inställningen är på. Implementerat och automatiskt testat.
 - Exempel med 4 grupper och 2–3 förmågor per spelare. Varje förmåga har en
   riktig tabellrad så att val och GM-besked ligger på samma höjd.
 - Inkommande direkt efter Spelare / roll, gemensam cell för hela rollen.

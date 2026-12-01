@@ -551,3 +551,31 @@ standardläge samt skarpt/historiskt läge) passerar. Git diff --check passerar.
 Visuell webbläsarkontroll kunde inte genomföras: Browser Use fick först
 ERR_CONNECTION_REFUSED och efter lokal serverstart ERR_CONNECTION_TIMED_OUT
 mot 127.0.0.1:3047. Ingen visuell verifiering eller deploy påstås.
+
+
+## Offentliga rollnamn · 2026-12-01
+
+Implementerat en GM-kryssruta Offentliga rollnamn i partiets övre verktygsrad.
+Både test- och skarpa partier stöds. Standard är av; inga befintliga partier
+eller djungelteman ändras automatiskt. Efter installation väljer GM det aktuella
+djungelpartiet och kryssar i inställningen. Inga produktionsdata har ändrats här.
+
+GameState.publicRoleNames är bakåtkompatibel (saknat fält läses som false).
+GameSummary har ett uttryckligt booleskt värde. Endast när inställningen är på
+inkluderas roleName i GameView.targets. PUT /api/games/:id/public-role-names
+kräver GM, enabled:boolean, sparar en vanlig revision och skickar SSE-notis.
+Ingen schemamigrering behövs; historiska snapshots skrivs inte om.
+
+Frontendens gemensamma playerLabel/orderedTargets visar Rollnamn (Spelarnamn)
+och sorterar på rollnamn när de är offentliga. Detta används i mobilval, foto,
+inskickat-val-kvittens, spelarlista och GM:s simuleringsval. Se som spelare
+återanvänder samma kod. Vanliga val-ID:n och spelarens sparade namn bibehålls,
+så avaktivering döljer rollnamnen även för redan inskickade målval. Rollen,
+vinstvillkoret och övriga privata fält för andra spelare lämnas inte ut.
+
+Verifierat: backend npm run check och alla 44 tester passerar. Det nya
+HTTP-testet täcker GM-behörighet, legacy-standard, serverfiltrering, preview,
+separata partier, bevarade mål-ID:n, nytt dygn och testhistorik. Frontend
+npm run build och båda renderingstesterna passerar, inklusive offentlig/hemlig
+valetikett, kvittens, foto, spelarlista, sortering och skrivskyddad preview.
+Git diff --check passerar. Ingen ny visuell webbläsarkontroll har gjorts.

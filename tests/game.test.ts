@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Store } from '../src/db.ts';
 import { addUser, checkPin } from '../src/auth.ts';
 import { demoState, richDemoState, seedRichDemo } from '../src/demo.ts';
-import { createGame, gameView, loadGame, setPhase as guardedSetPhase, PhaseChangeBlocked, setRoleFlags, submitAction, setResponse, enablePower, advanceRound, actionKey, navigate, jumpToRevision, postMessage, readMessages, markRead, recordDeath, setNotes, confirmKill, recordDayOutcome, parseState, setLiveGame, liveGameId, listGames } from '../src/game.ts';
+import { createGame, gameView, loadGame, setPhase as guardedSetPhase, PhaseChangeBlocked, setRoleFlags, submitAction, setResponse, enablePower, advanceRound, actionKey, navigate, jumpToRevision, postMessage, readMessages, markRead, recordDeath, setNotes, confirmKill, recordDayOutcome, parseState, setLiveGame, liveGameId, listGames, setPublicRoleNames } from '../src/game.ts';
 import { broadcast, startCountdown, stopCountdown } from '../src/broadcast.ts';
 import { gameLog } from '../src/log.ts';
 import { createApp } from '../src/app.ts';
@@ -593,5 +593,46 @@ test('GM spelarpreview är filtrerad, utan läseffekter och skriver bara med tes
     assert.equal((await call(prefix,gm)).status,200);
     assert.equal((await call(action,gm,'POST',{value:'Ingen',write:true,revision:loadGame(f.store,f.id).revision.id})).status,403);
     assert.equal((await call(chat,gm,'POST',{body:'Skarpt',clientId:randomUUID(),write:true,revision:loadGame(f.store,f.id).revision.id})).status,403);
+  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));f.store.close();}
+});
+
+test('offentliga rollnamn är ett GM-styrt partival, hemligt som standard och serverfiltrerat även i preview',async()=>{
+  const f=fixture();const server=createApp(f.store).listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
+  const base=`http://127.0.0.1:${(server.address() as {port:number}).port}/api`;
+  async function call(path:string,cookie='',method='GET',body?:unknown){return fetch(base+path,{method,headers:{cookie,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});}
+  async function login(name:string,pin:string){const res=await call('/login','','POST',{name,pin});return res.headers.get('set-cookie')!.split(';')[0]!;}
+  try{
+    const gm=await login('GM','2468'),player=await login('Charlie','1103');const role=f.state.roles[2]!;const target=f.state.roles[0]!;
+    const path=`/games/${f.id}`,setting=path+'/public-role-names',preview=path+'/preview/'+role.id;
+    const original=f.store.one<{state_json:string}>('SELECT state_json FROM revisions WHERE id=?',loadGame(f.store,f.id).revision.id)!.state_json;
+    assert.equal(parseState(original).publicRoleNames,false);
+    assert.equal(f.store.one<{state_json:string}>('SELECT state_json FROM revisions WHERE id=?',loadGame(f.store,f.id).revision.id)!.state_json,original,'Äldre snapshots skrivs inte om');
+    const hidden=await (await call(path,player)).json();assert.equal(hidden.game.publicRoleNames,false);assert.ok(hidden.targets.every((t:object)=>!('roleName' in t)));
+    assert.throws(()=>setPublicRoleNames(f.store,f.id,f.player(2),true));
+    assert.equal((await call(setting,'','PUT',{enabled:true})).status,401);
+    assert.equal((await call(setting,player,'PUT',{enabled:true})).status,403);
+    assert.equal((await call(setting,gm,'PUT',{enabled:'true'})).status,400);
+    const other=createGame(f.store,f.gm,'Annat djungelparti','test',demoState(f.store,8));
+    const before=loadGame(f.store,f.id).revision.id;
+    assert.equal((await call(setting,gm,'PUT',{enabled:true})).status,200);
+    const enabledRevision=loadGame(f.store,f.id).revision.id;
+    const visible=await (await call(path,player)).json();assert.equal(visible.game.publicRoleNames,true);
+    assert.deepEqual(visible.targets.map((t:{roleName:string})=>t.roleName),f.state.roles.map(r=>r.name));
+    assert.equal(visible.roles.length,1);assert.equal(visible.roles[0].gmHint,'');
+    assert.ok(visible.targets.every((t:object)=>!('team' in t)&&!('summary' in t)&&!('powers' in t)));
+    assert.deepEqual(await (await call(preview,gm)).json(),visible);
+    assert.equal(gameView(f.store,other,f.gm).game.publicRoleNames,false,'Inställningen hör till partiet, inte temat');
+    navigate(f.store,f.id,f.gm,'back',enabledRevision);assert.equal(gameView(f.store,f.id,f.player(2)).game.publicRoleNames,false);
+    navigate(f.store,f.id,f.gm,'forward',before);assert.equal(gameView(f.store,f.id,f.player(2)).game.publicRoleNames,true);
+    setPhase(f.store,f.id,f.gm,1);
+    assert.equal((await call(`${path}/roles/${role.id}/powers/${role.powers[0]!.id}/action`,player,'POST',{value:'Lejonet (Alex)',targetId:target.id})).status,200);
+    assert.equal(gameView(f.store,f.id,f.player(2)).roles[0]!.powers[0]!.action!.value,target.player,'Inlämning sparar identitet, inte en offentlig etikett');
+    setPhase(f.store,f.id,f.gm,3);advanceRound(f.store,f.id,f.gm);assert.equal(gameView(f.store,f.id,f.player(2)).game.publicRoleNames,true);
+    assert.equal((await call(setting,gm,'PUT',{enabled:false})).status,200);
+    const restored=await (await call(preview,gm)).json();assert.equal(restored.game.publicRoleNames,false);assert.ok(restored.targets.every((t:object)=>!('roleName' in t)));
+    jumpToRevision(f.store,f.id,f.gm,enabledRevision);assert.equal(gameView(f.store,f.id,f.player(2)).game.publicRoleNames,true);
+    assert.ok(gameLog(f.store,f.id,f.gm).some(e=>e.label==='Rollnamn är hemliga'));
+    f.store.run("UPDATE games SET mode='live' WHERE id=?",f.id);
+    assert.equal((await call(setting,gm,'PUT',{enabled:false})).status,200,'Inställningen finns även i skarpa partier');
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));f.store.close();}
 });
